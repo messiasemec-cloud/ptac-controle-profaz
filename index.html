@@ -1836,7 +1836,13 @@ function renderBusca() {
     const row = document.createElement("div");
     const concluido = (c.Status === "Concluido" || c.Status === "Concluido/Extinto");
     row.className = "lista-row" + (concluido ? " concluido" : "");
-    row.onclick = () => { casoSelecionado = c.ID; listaFocoId = c.ID; renderBusca(); renderFicha(); };
+    row.onclick = async () => {
+      casoSelecionado = c.ID; listaFocoId = c.ID; renderBusca();
+      await renderFicha();
+      // a lista encolhe para o caso clicado: sem isto, quem clicou num devedor do fim da lista ficava no rodape da ficha
+      const topo = document.querySelector("#page-andamento .form-card");
+      if (topo) topo.scrollIntoView({ block: "start" });
+    };
 
     const corFase = corPorFasePTAC[c.Status];
     const sufixoAprov = c.Status === "Aprovacao pela chefia" ? ` · ${aprovacoesFeitas(c)}/2` : "";
