@@ -601,14 +601,7 @@ function gerarCapaPTAC(casoId) {
     { label: "Execucoes fiscais em curso", valor: valOuTraco(c.NumeroExecucoesFiscais || 0), cor: [50, 85, 101] },
     { label: "Saldo devedor consolidado", valor: saldo ? fmt(saldo) : "-", cor: [241, 90, 34] }
   ];
-  const yCards = desenharCardsResumo(doc, y, mL, contentW, cards);
-  const zerCapa = efZeradaInfo(c);
-  if (zerCapa) {
-    doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(90, 98, 108);
-    doc.text(doc.splitTextToSize("Obs.: " + textoEfZerada(zerCapa) + ", fora do total de execuções. As CDAs continuam contadas como ativas.", contentW), mL, yCards + 5);
-    doc.setTextColor(26, 31, 36);
-  }
-  y = yCards + 20;
+  y = desenharCardsResumo(doc, y, mL, contentW, cards) + 20;
 
   const hoje = new Date();
   const meses = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -1329,7 +1322,7 @@ function efZeradaInfo(c) {
   return n > 0 ? { cdas: n, saldo: Number(p[1]) || 0 } : null;
 }
 function textoEfZerada(z) {
-  return z.cdas + (z.cdas === 1 ? " CDA" : " CDAs") + " com nº de execução 000000000000 no Ágilis";
+  return (z.cdas === 1 ? "Existe 1 CDA" : "Existem " + z.cdas + " CDAs") + " com nº de execução 000000000000 no Ágilis";
 }
 const efTot = c => (Number(c.efTotal) > 0 ? Number(c.efTotal) : (Number(c.NumeroExecucoesFiscais) || 0));
 // pendentes = tudo que ainda exige providencia (pendentes + com pedido); "nao se aplica" e suspensas estao resolvidas
@@ -1871,7 +1864,7 @@ function renderBusca() {
           const txtH = casoDeHabilitacao(c) ? "" : (hInfo ? hInfo.citacao : (eixoChave(c) === "ptac" ? "Hipotese nao informada" : ""));
           return txtH ? `<span style="font-weight:400;color:var(--texto-sec);font-size:12px">· ${txtH}</span>` : "";
         })()}</div>
-        <div style="font-size:13px;font-weight:600;color:var(--verde-escuro);margin-top:3px">${linhaValor}</div>${zer ? `<div style="font-size:11.5px;font-style:italic;color:var(--texto-sec);margin-top:2px">Obs.: ${textoEfZerada(zer)}, fora do total de execuções.</div>` : ""}
+        <div style="font-size:13px;font-weight:600;color:var(--verde-escuro);margin-top:3px">${linhaValor}</div>${zer ? `<div style="font-size:11.5px;font-style:italic;color:var(--texto-sec);margin-top:2px">${textoEfZerada(zer)}.</div>` : ""}
         ${c.PtacParcial === "Sim" ? `<div style="font-size:12px;font-weight:700;color:#b26a00;margin-top:2px">⚠ PTAC parcial${c.JustificativaPtacParcial ? ` <span style="font-weight:400">— ${escHtml(c.JustificativaPtacParcial)}</span>` : ""}</div>` : ""}
         ${(() => {
           // situacao da habilitacao: so para Falencia/Inventario ou casos ja em habilitacao
