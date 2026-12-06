@@ -1315,6 +1315,16 @@ function casoComSuspensao(c) {
   return e === "ptac" && c.Status !== "Em analise" && c.Status !== "Execucao retomada" && !casoDeHabilitacao(c);
 }
 // total de EFs: a lista importada, ou (enquanto nao houver lista) o numero de execucoes do caso - tudo comeca pendente
+// Dividas de multa e ISS que ficaram fora da importacao. Guardado em "DividasExcluidas" = "multaCdas|multaSaldo|issCdas|issSaldo".
+function excluidasInfo(c) {
+  const p = String((c && c.DividasExcluidas) || "").split("|").map(Number);
+  const o = { multaCdas: p[0] || 0, multa: p[1] || 0, issCdas: p[2] || 0, iss: p[3] || 0 };
+  return (o.multa > 0 || o.iss > 0 || o.multaCdas > 0 || o.issCdas > 0) ? o : null;
+}
+function textoExcluidas(o) {
+  const tipos = ((o.iss > 0 || o.issCdas > 0) ? "ISS" : "") + (((o.iss > 0 || o.issCdas > 0) && (o.multa > 0 || o.multaCdas > 0)) ? "/" : "") + ((o.multa > 0 || o.multaCdas > 0) ? "multa" : "");
+  return "Existem dívidas de " + tipos + " no valor de " + fmt(o.iss + o.multa) + " que não estão incluídas.";
+}
 // CDAs cujo processo vem como 000000000000 no Agilis (nao entram no total de execucoes). Guardado em "EfZerada" = "cdas|saldo".
 function efZeradaInfo(c) {
   const p = String((c && c.EfZerada) || "").split("|");
@@ -1894,7 +1904,7 @@ function renderBusca() {
           const txtH = casoDeHabilitacao(c) ? "" : (hInfo ? hInfo.citacao : (eixoChave(c) === "ptac" ? "Hipotese nao informada" : ""));
           return txtH ? `<span style="font-weight:400;color:var(--texto-sec);font-size:12px">· ${txtH}</span>` : "";
         })()}</div>
-        <div style="font-size:13px;font-weight:600;color:var(--verde-escuro);margin-top:3px">${linhaValor}</div>${zer ? `<div style="font-size:11.5px;font-style:italic;color:var(--texto-sec);margin-top:2px">${textoEfZerada(zer)}.</div>` : ""}
+        <div style="font-size:13px;font-weight:600;color:var(--verde-escuro);margin-top:3px">${linhaValor}</div>${zer ? `<div style="font-size:11.5px;font-style:italic;color:var(--texto-sec);margin-top:2px">${textoEfZerada(zer)}.</div>` : ""}${(() => { const ex = excluidasInfo(c); return ex ? `<div style="font-size:11.5px;font-style:italic;color:var(--texto-sec);margin-top:2px">${textoExcluidas(ex)}</div>` : ""; })()}
         ${c.PtacParcial === "Sim" ? `<div style="font-size:12px;font-weight:700;color:#b26a00;margin-top:2px">⚠ PTAC parcial${c.JustificativaPtacParcial ? ` <span style="font-weight:400">— ${escHtml(c.JustificativaPtacParcial)}</span>` : ""}</div>` : ""}
         ${(() => {
           // situacao da habilitacao: so para Falencia/Inventario ou casos ja em habilitacao
@@ -2635,6 +2645,19 @@ function processarUploadCDAs(event, casoId) {
         if (String(r[2] || "").trim()) zInsc.add(String(r[2]).trim());
         zSaldo += Number(r[15]) || 0;
       });
+      // multa e ISS descartados: registra quantas CDAs e quanto somam, para constar como observacao
+      const somaExcl = rows => {
+        const cd = new Set(); let v = 0;
+        rows.forEach(r => {
+          if (String(r[18] || "").trim() !== "Ativo") return;
+          if (["EXTINTO","QUITADO","CANCELADO","REMIDO","PRESCRITO"].includes(String(r[4] || "").trim().toUpperCase())) return;
+          cd.add(String(r[0]).trim()); v += Number(r[15]) || 0;
+        });
+        return [cd.size, v];
+      };
+      const [exM, exMv] = somaExcl(multaIgnorada), [exI, exIv] = somaExcl(issIgnorado);
+      const excluidas = (exM || exI) ? [exM, exMv.toFixed(2), exI, exIv.toFixed(2)].join("|") : "";
+
       const efZerada = zCdas.size ? zCdas.size + "|" + zSaldo.toFixed(2) : "";   // CDAs | saldo
 
       const detalhamento = {};
@@ -2656,13 +2679,14 @@ function processarUploadCDAs(event, casoId) {
       const corDiferenca = diferenca === 0 ? "var(--texto-sec)" : (diferenca > 0 ? "#c0392b" : "#076b5e");
       const sinalDiferenca = diferenca > 0 ? "+" : "";
 
-      importPendente = { casoId, saldoTotal, numeroCDAs, numeroExecucoes, detalhamento, processos: [...processosAtivos], efZerada };
+      importPendente = { casoId, saldoTotal, numeroCDAs, numeroExecucoes, detalhamento, processos: [...processosAtivos], efZerada, excluidas };
       const nIssCdas = new Set(issIgnorado.map(r => String(r[0]).trim())).size;
       const nMultaCdas = new Set(multaIgnorada.map(r => String(r[0]).trim())).size;
       const avisoMulta = nMultaCdas ? `<div style="margin-bottom:6px;color:#b26a00">Multas desconsideradas: ${nMultaCdas} CDA(s) de multa (PROCON/outras) não entram no PTAC.</div>` : "";
       const avisoIss = nIssCdas ? `<div style="margin-bottom:6px;color:#b26a00">ISS desconsiderado: ${nIssCdas} CDA(s) de ISS foram ignoradas porque o devedor tem outros tributos (só entra ISS quando é a única dívida).</div>` : "";
+      const avisoExcl = excluidas ? `<div style="margin-bottom:6px;color:#b26a00">${textoExcluidas(excluidasInfo({ DividasExcluidas: excluidas }))}</div>` : "";
       const avisoZero = efZerada ? `<div style="margin-bottom:6px;color:#b26a00">Atenção: ${textoEfZerada(efZeradaInfo({ EfZerada: efZerada }))} — o Ágilis mostra "Ajuizado 000000000000". Continuam contadas como CDAs ativas e ajuizadas, mas não entram no número de execuções.</div>` : "";
-      preview.innerHTML = avisoMulta + avisoIss + avisoZero + `Detectado: <b>${numeroCDAs} CDAs ativas</b> · <b>${numeroExecucoes} execucoes</b><br>
+      preview.innerHTML = avisoMulta + avisoIss + avisoExcl + avisoZero + `Detectado: <b>${numeroCDAs} CDAs ativas</b> · <b>${numeroExecucoes} execucoes</b><br>
         Saldo atual: <b>${fmt(saldoAtual)}</b> &rarr; Novo: <b>${fmt(saldoTotal)}</b>
         <span style="color:${corDiferenca}">(${sinalDiferenca}${fmt(diferenca)})</span>
         <div><button class="btn-submit" style="margin-top:8px;width:auto;padding:8px 16px" onclick="confirmarImportacaoCDAs()">Confirmar e salvar</button></div>`;
@@ -2683,7 +2707,8 @@ async function confirmarImportacaoCDAs() {
     numeroCDAs: importPendente.numeroCDAs,
     numeroExecucoes: importPendente.numeroExecucoes,
     detalhamentoTributos: JSON.stringify(importPendente.detalhamento || {}),
-    efZerada: importPendente.efZerada || ""
+    efZerada: importPendente.efZerada || "",
+    excluidas: importPendente.excluidas || ""
   });
   if (resp && resp.erro) {
     preview.innerHTML = `<span style="color:#c0392b">Erro ao salvar: ${resp.erro}</span>`;
