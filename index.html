@@ -619,7 +619,17 @@ function gerarCapaPTAC(casoId) {
   doc.addImage(RODAPE_PGM_PTAC_B64, "PNG", 0, pH - 4, pW, 3.3);
 
   const nomeArquivo = "Capa_PTAC_" + (c.Devedor || "devedor").replace(/[^a-zA-Z0-9]+/g, "_") + ".pdf";
-  doc.save(nomeArquivo);
+  // Em vez de baixar direto, abre a capa na janela de visualizacao (a mesma dos pareceres); o download fica no botao "Baixar".
+  const bytes = doc.output("arraybuffer");
+  const idCapa = "capa-" + casoId;
+  if (viz.cache.has(idCapa)) { URL.revokeObjectURL(viz.cache.get(idCapa).url); viz.cache.delete(idCapa); }   // sempre gera de novo (os dados do caso podem ter mudado)
+  if (!viz.fundo) viz.fundo = vizCriar();
+  vizGuardar(idCapa, { nome: nomeArquivo, mime: "application/pdf", bytes: bytes });
+  abrirVisualizador({
+    devedor: c.Devedor || "",
+    pareceres: [{ id: idCapa, titulo: "Capa PTAC", autor: "", data: new Date().toISOString(), tamanho: bytes.byteLength, nomeArquivo: nomeArquivo }],
+    idInicial: idCapa
+  });
 }
 
 async function abrirModalRelatorio() {
@@ -1867,7 +1877,7 @@ function renderBusca() {
       </div>
       <div class="lista-acoes">
         ${selo}
-        <div class="lista-icones">${btnParecer}<button class="btn-capa" title="Gerar Capa PTAC">${ICONE_DOWNLOAD}</button></div>
+        <div class="lista-icones">${btnParecer}<button class="btn-capa" title="Ver Capa PTAC">${ICONE_DOWNLOAD}</button></div>
       </div>`;
 
     row.querySelector(".btn-capa").onclick = (e) => { e.stopPropagation(); gerarCapaPTAC(c.ID); };
