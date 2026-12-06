@@ -678,13 +678,31 @@ function linhaHab(d, etiqueta) {
   </div>`;
 }
 
-function resumoEFs(s, pd, pe, na) {
+// "nao se aplica" nao aparece como rotulo: mostra o motivo escolhido (arquivada definitivamente, extinta...), agrupado
+const MOT_NAOAPLICA_PLURAL = { "arquivada definitivamente": ["arquivada definitivamente", "arquivadas definitivamente"], "extinta": ["extinta", "extintas"], "baixada": ["baixada", "baixadas"] };
+function segsNaoAplica(mot, na, tag, cor) {
+  const ent = Object.keys(mot || {}).map(k => [k, Number(mot[k]) || 0]);
+  const soma = ent.reduce((a, e) => a + e[1], 0);
+  if (soma < na) ent.push(["", na - soma]);   // sem motivo registrado (marcado antes de existir o motivo)
+  return ent.filter(e => e[1] > 0).map(e => {
+    const t = String(e[0] || "").replace(/^Outro:\s*/i, "").trim();
+    const pl = MOT_NAOAPLICA_PLURAL[t.toLowerCase()];
+    const txt = !t ? "sem motivo informado" : (pl ? pl[e[1] === 1 ? 0 : 1] : t);
+    return `<${tag} style="color:${cor}">${e[1]} ${txt}</${tag}>`;
+  });
+}
+function motivosNaoAplica(lista) {
+  const m = {};
+  lista.forEach(x => { if (x.situacao === "NaoAplica") { const k = String(x.motivo || "").trim(); m[k] = (m[k] || 0) + 1; } });
+  return m;
+}
+function resumoEFs(s, pd, pe, na, mot) {
   const resolvido = pd === 0 && pe === 0;
   const V = "#5a9e2f", L = "#b26a00", R = "#c0392b", C = "#6b7a76";
   const seg = [`<span style="color:${V}">${s} suspensa${s === 1 ? "" : "s"}</span>`];
   if (pd) seg.push(`<span style="color:${L}">${pd} com pedido</span>`);
   if (pe || !resolvido) seg.push(`<span style="color:${R}">${pe} pendente${pe === 1 ? "" : "s"}</span>`);
-  if (na) seg.push(`<span style="color:${C}">${na} não se aplica${na === 1 ? "" : "m"}</span>`);
+  if (na) segsNaoAplica(mot, na, "span", C).forEach(h => seg.push(h));
   return seg.join(" · ") + (resolvido ? ` <span style="color:${V}">✓</span>` : "");
 }
 
@@ -692,7 +710,7 @@ function sufixoEFs(d) {
   const t = Number(d.efTotal) || 0;
   if (!t) return "";
   const s = Number(d.efSuspensas) || 0, pd = Number(d.efPedidos) || 0, na = Number(d.efNaoAplica) || 0, pe = t - s - pd - na;
-  return ` (${resumoEFs(s, pd, pe, na)})`;
+  return ` (${resumoEFs(s, pd, pe, na, d.efNaoAplicaMot)})`;
 }
 
 function linhaHtml(d, etiqueta) {
@@ -772,7 +790,7 @@ function desenharEFsPainel(d, lista) {
   }
   const s = lista.filter(x => x.situacao === "Sim").length, pd = lista.filter(x => x.situacao === "Pedido").length, na = lista.filter(x => x.situacao === "NaoAplica").length, pe = lista.length - s - pd - na;
   const br = x => dataIsoBR(x);
-  corpo.innerHTML = cab + `<div style="font-size:12.5px;color:#6b7a76">${lista.length} execuções · ${resumoEFs(s, pd, pe, na)}</div></div>${fechar}</div>
+  corpo.innerHTML = cab + `<div style="font-size:12.5px;color:#6b7a76">${lista.length} execuções · ${resumoEFs(s, pd, pe, na, motivosNaoAplica(lista))}</div></div>${fechar}</div>
     <div style="border:1px solid #d9dfdd;border-radius:8px;padding:6px 10px">` +
     lista.slice(0, efsPainelPagina).map(x => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0">
       <span style="font-variant-numeric:tabular-nums;flex:1">${esc(x.processo)}</span>

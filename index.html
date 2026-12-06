@@ -1329,20 +1329,38 @@ const efTot = c => (Number(c.efTotal) > 0 ? Number(c.efTotal) : (Number(c.Numero
 const efPendentes = c => Math.max(0, efTot(c) - (Number(c.efSuspensas) || 0) - (Number(c.efNaoAplica) || 0));
 
 // monta "x suspensas · y com pedido · z pendentes · w nao se aplicam"; tudo verde quando nada mais exige providencia
-function resumoEFsHtml(s, pe, p, na, tag) {
+// "nao se aplica" nao aparece como rotulo: mostra o motivo escolhido (arquivada definitivamente, extinta...), agrupado
+const MOT_NAOAPLICA_PLURAL = { "arquivada definitivamente": ["arquivada definitivamente", "arquivadas definitivamente"], "extinta": ["extinta", "extintas"], "baixada": ["baixada", "baixadas"] };
+function segsNaoAplica(mot, na, tag, cor) {
+  const ent = Object.keys(mot || {}).map(k => [k, Number(mot[k]) || 0]);
+  const soma = ent.reduce((a, e) => a + e[1], 0);
+  if (soma < na) ent.push(["", na - soma]);   // sem motivo registrado (marcado antes de existir o motivo)
+  return ent.filter(e => e[1] > 0).map(e => {
+    const t = String(e[0] || "").replace(/^Outro:\s*/i, "").trim();
+    const pl = MOT_NAOAPLICA_PLURAL[t.toLowerCase()];
+    const txt = !t ? "sem motivo informado" : (pl ? pl[e[1] === 1 ? 0 : 1] : t);
+    return `<${tag} style="color:${cor}">${e[1]} ${txt}</${tag}>`;
+  });
+}
+function motivosNaoAplica(lista) {
+  const m = {};
+  lista.forEach(x => { if (x.situacao === "NaoAplica") { const k = String(x.motivo || "").trim(); m[k] = (m[k] || 0) + 1; } });
+  return m;
+}
+function resumoEFsHtml(s, pe, p, na, tag, mot) {
   const resolvido = pe === 0 && p === 0;
   const V = "#5a9e2f", L = "#b26a00", R = "#c0392b", C = "#6b7a76";
   const seg = [`<${tag} style="color:${V}">${s} suspensa${s === 1 ? "" : "s"}</${tag}>`];
   if (pe) seg.push(`<${tag} style="color:${L}">${pe} com pedido${tag === "b" ? " protocolado" : ""}</${tag}>`);
   if (p || !resolvido) seg.push(`<${tag} style="color:${R}">${p} pendente${p === 1 ? "" : "s"}</${tag}>`);
-  if (na) seg.push(`<${tag} style="color:${C}">${na} não se aplica${na === 1 ? "" : "m"}</${tag}>`);
+  if (na) segsNaoAplica(mot, na, tag, C).forEach(h => seg.push(h));
   return seg.join(" · ") + (resolvido ? ` <${tag} style="color:${V}">✓</${tag}>` : "");
 }
 
 function sufixoEFs(c) {
   if (!casoComSuspensao(c) || !(efTot(c) > 0)) return "";
   const s = Number(c.efSuspensas) || 0, pe = Number(c.efPedidos) || 0, na = Number(c.efNaoAplica) || 0, p = efPendentes(c) - pe;
-  return ` (${resumoEFsHtml(s, pe, p, na, "span")})`;
+  return ` (${resumoEFsHtml(s, pe, p, na, "span", c.efNaoAplicaMot)})`;
 }
 
 function baixarPeticaoSuspensao(eixo) {
@@ -1358,7 +1376,7 @@ function blocoEFsFicha(c) {
   const totEf = efTot(c);
   const ped = Number(c.efPedidos) || 0, pendSo = efPendentes(c) - ped, naoAp = Number(c.efNaoAplica) || 0;
   const resumo = totEf
-    ? `<b>${totEf}</b> execuç${totEf === 1 ? "ão" : "ões"} · ${resumoEFsHtml(susp, ped, pendSo, naoAp, "b")}`
+    ? `<b>${totEf}</b> execuç${totEf === 1 ? "ão" : "ões"} · ${resumoEFsHtml(susp, ped, pendSo, naoAp, "b", c.efNaoAplicaMot)}`
     : `Nenhuma EF listada ainda. Importe a planilha de CDAs do Ágilis para listar as execuções deste devedor.`;
   const semLista = !tot && totEf > 0 ? `<div class="nota-campo" style="margin-bottom:4px">Todas as ${totEf} execuções começam como pendentes. Importe a planilha de CDAs do Ágilis para listar os números e ir marcando as suspensas.</div>` : "";
   return `<div class="field bloco bloco-hipotese" id="bloco-efs-${c.ID}">
@@ -1412,7 +1430,7 @@ function desenharEFs(casoId, mais) {
   const br = d => String(d).slice(0, 10).split("-").reverse().join("/");
   alvo.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
       <div><div class="modal-titulo">Execuções fiscais — ${escHtml(c.Devedor || "")}</div>
-      <div class="modal-sub">${ativas.length} execuções · ${resumoEFsHtml(susp, ped, pend, na, "b")}</div></div>
+      <div class="modal-sub">${ativas.length} execuções · ${resumoEFsHtml(susp, ped, pend, na, "b", motivosNaoAplica(ativas.map(o => o.x)))}</div></div>
       <button type="button" class="btn-submit" style="width:auto;padding:5px 12px;background:var(--branco);color:var(--texto);border:1.5px solid var(--cinza-borda)" onclick="fecharModalEFs()">Fechar</button>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
@@ -1522,6 +1540,7 @@ async function atualizarContagemEFs(casoId) {
     c.efSuspensas = lista.filter(x => x.situacao === "Sim" || (!x.situacao && x.suspensa)).length;
     c.efPedidos = lista.filter(x => x.situacao === "Pedido").length;
     c.efNaoAplica = lista.filter(x => x.situacao === "NaoAplica").length;
+    c.efNaoAplicaMot = motivosNaoAplica(lista);
   }
   renderFicha();
   renderBusca();
