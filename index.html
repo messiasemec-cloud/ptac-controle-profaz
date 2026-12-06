@@ -1322,7 +1322,7 @@ function efZeradaInfo(c) {
   return n > 0 ? { cdas: n, saldo: Number(p[1]) || 0 } : null;
 }
 function textoEfZerada(z) {
-  return (z.cdas === 1 ? "Existe 1 CDA" : "Existem " + z.cdas + " CDAs") + " com nº de execução 000000000000 no Ágilis";
+  return (z.cdas === 1 ? "Existe 1 CDA" : "Existem " + z.cdas + " CDAs") + " com nº de execução 000000000000 no Ágilis" + (z.saldo > 0 ? " que somam " + fmt(z.saldo) : "");
 }
 const efTot = c => (Number(c.efTotal) > 0 ? Number(c.efTotal) : (Number(c.NumeroExecucoesFiscais) || 0));
 // pendentes = tudo que ainda exige providencia (pendentes + com pedido); "nao se aplica" e suspensas estao resolvidas
